@@ -1,0 +1,5 @@
+[
+  {"name": "raw_message", "type": "STRING",    "mode": "REQUIRED", "description": "Original HL7 payload that failed parsing"},
+  {"name": "error",       "type": "STRING",    "mode": "REQUIRED", "description": "Parse error message"},
+  {"name": "failed_at",   "type": "TIMESTAMP", "mode": "REQUIRED", "description": "UTC timestamp of the failure"}
+]

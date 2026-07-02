@@ -1,0 +1,14 @@
+[
+  {"name": "message_id",     "type": "STRING",    "mode": "REQUIRED", "description": "MSH.10 message control ID"},
+  {"name": "message_type",   "type": "STRING",    "mode": "REQUIRED", "description": "MSH.9, e.g. ADT^A01"},
+  {"name": "patient_mrn",    "type": "STRING",    "mode": "REQUIRED", "description": "PID.3.1 medical record number"},
+  {"name": "patient_name",   "type": "STRING",    "mode": "NULLABLE", "description": "PID.5 as LAST^First"},
+  {"name": "date_of_birth",  "type": "DATE",      "mode": "NULLABLE", "description": "PID.7 converted from YYYYMMDD"},
+  {"name": "gender",         "type": "STRING",    "mode": "NULLABLE", "description": "PID.8"},
+  {"name": "admit_datetime", "type": "TIMESTAMP", "mode": "NULLABLE", "description": "PV1.44 converted to ISO 8601 UTC"},
+  {"name": "ward",           "type": "STRING",    "mode": "NULLABLE", "description": "PV1.3.1 assigned ward"},
+  {"name": "attending_dr",   "type": "STRING",    "mode": "NULLABLE", "description": "PV1.7.1 attending doctor ID"},
+  {"name": "diagnosis_code", "type": "STRING",    "mode": "NULLABLE", "description": "DG1.3 ICD-10 code"},
+  {"name": "source_system",  "type": "STRING",    "mode": "REQUIRED", "description": "Hardcoded EPIC"},
+  {"name": "ingested_at",    "type": "TIMESTAMP", "mode": "REQUIRED", "description": "Pipeline ingestion UTC timestamp"}
+]
