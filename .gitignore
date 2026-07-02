@@ -1,0 +1,30 @@
+# ── Credentials — NEVER commit keys ──────────────────────────
+*-sa.json
+*service-account*.json
+*credentials*.json
+.gcp/
+*.pem
+*.key
+.env
+
+# ── Python ───────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+*.egg-info/
+
+# ── dbt ──────────────────────────────────────────────────────
+transform/healthsync_dbt/target/
+transform/healthsync_dbt/dbt_packages/
+transform/healthsync_dbt/logs/
+logs/
+
+# ── Synthea (generated data + jar are large; regenerate instead) ──
+data_generation/output/
+data_generation/*.jar
+
+# ── OS / editor ──────────────────────────────────────────────
+.DS_Store
+.idea/
+.vscode/
