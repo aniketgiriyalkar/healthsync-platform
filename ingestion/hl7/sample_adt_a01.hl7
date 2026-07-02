@@ -1,0 +1,47 @@
+# ============================================================
+# Sample HL7 v2.5 ADT^A01 (Patient Admit) message — annotated
+#
+# HL7 v2 is pipe-delimited. Field separator: |   Component: ^
+# Segment order for ADT^A01: MSH, EVN, PID, PV1, DG1
+# (Lines starting with # are comments — not part of the message.)
+# ============================================================
+
+# MSH — Message Header. Who sent it, when, what type.
+#   MSH.3  Sending application      = EPIC
+#   MSH.4  Sending facility         = MAIN_HOSPITAL
+#   MSH.5  Receiving application    = HEALTHSYNC
+#   MSH.6  Receiving facility       = GCP
+#   MSH.7  Message datetime         = 20240115143022 (YYYYMMDDHHMMSS)
+#   MSH.9  Message type             = ADT^A01 (Admit/visit notification)
+#   MSH.10 Message control ID       = MSG00001 (unique per message)
+#   MSH.11 Processing ID            = P (production)
+#   MSH.12 Version                  = 2.5
+MSH|^~\&|EPIC|MAIN_HOSPITAL|HEALTHSYNC|GCP|20240115143022||ADT^A01|MSG00001|P|2.5
+
+# EVN — Event Type. What happened and when.
+#   EVN.1 Event type code           = A01 (admit)
+#   EVN.2 Recorded datetime         = 20240115143022
+EVN|A01|20240115143022
+
+# PID — Patient Identification.
+#   PID.3 Patient identifier list   = MRN00001^^^HOSP^MR (MRN + assigning authority)
+#   PID.5 Patient name              = Smith^John (family^given)
+#   PID.7 Date of birth             = 19650315 (YYYYMMDD)
+#   PID.8 Administrative sex        = M
+#   PID.11 Address                  = 123 Main St^^Boston^MA^02101
+PID|1||MRN00001^^^HOSP^MR||Smith^John^||19650315|M|||123 Main St^^Boston^MA^02101
+
+# PV1 — Patient Visit.
+#   PV1.2  Patient class            = I (inpatient)
+#   PV1.3  Assigned location        = ICU^101^A^MAIN (ward^room^bed^facility)
+#   PV1.7  Attending doctor         = DR001^Johnson^Mary^^^MD (ID^family^given)
+#   PV1.10 Hospital service         = MED
+#   PV1.44 Admit datetime           = 20240115143000
+PV1|1|I|ICU^101^A^MAIN|U|||DR001^Johnson^Mary^^^MD|||MED|||ADM|A0||DR001|INS|INS001|||||||||||20240115143000
+
+# DG1 — Diagnosis.
+#   DG1.2 Coding method             = ICD10
+#   DG1.3 Diagnosis code            = I21.0
+#   DG1.4 Description              = Acute myocardial infarction, anterior wall
+#   DG1.6 Diagnosis type            = A (admitting)
+DG1|1|ICD10|I21.0|Acute myocardial infarction, anterior wall|20240115143000|A
