@@ -269,7 +269,66 @@ gcloud projects delete $PROJECT_ID
 
 ---
 
-## 6. Phase-by-Phase Build Log — Every Command We Actually Ran
+## 6. Web App — Next.js Dashboard + FastAPI (`webapp/`)
+
+An interactive layer over the BigQuery marts: the browser talks to Next.js (:3000), which proxies `/api/*` to FastAPI (:8000), which runs parameterized, cached queries against `analytics` and `raw_healthcare`.
+
+```
+Browser → Next.js :3000 → /api/* rewrite → FastAPI :8000 → BigQuery
+```
+
+### Start it (before the demo, two terminals)
+
+```bash
+# Terminal A — backend
+cd webapp/backend
+source ../../.venv/bin/activate
+pip install -r requirements.txt
+export PROJECT_ID=healthcare-501215
+export GOOGLE_APPLICATION_CREDENTIALS=~/.gcp/healthsync-sa.json
+python -m uvicorn app.main:app --reload --port 8000   # python -m avoids pyenv shim issues
+
+# Terminal B — frontend
+cd webapp/frontend
+npm install        # first time only
+npm run dev        # → http://localhost:3000
+
+# Smoke test
+curl http://localhost:8000/api/kpis   # expect patients=57, hl7_admits=100, dlq_messages=5
+```
+
+### Pages and what to say about each
+
+| Route | What it shows | Talking point |
+|---|---|---|
+| `/` Dashboard | KPI cards (patients, encounters, HL7 admits, avg LOS, DLQ count), admissions-by-ward bar chart, ICD-10 pie, LOS-by-age-band, demographics | "Every number is a live BigQuery query against the dbt marts — the same tables a BI tool would use." |
+| `/patients` | Searchable patient list from `dim_patients`, click-through rows | "Search hits a parameterized query — no SQL injection possible." |
+| `/patients/[id]` | Unified clinical timeline — blue FHIR badges (batch) interleaved with green HL7 badges (stream) | "This is the batch/stream unification made visual — one patient, two source systems, one ordered timeline from `int_patient_clinical_timeline`." |
+| `/pipeline` | Ingestion rate per minute, raw table inventory, DLQ viewer with raw HL7 payloads + parse errors | "In healthcare you never drop a message — here are the 5 malformed ones, preserved with the exact error." |
+
+### API reference (FastAPI auto-docs at http://localhost:8000/docs)
+
+| Endpoint | Backing table |
+|---|---|
+| `GET /api/kpis` | dim_patients, fct_patient_encounters, stg_hl7_adt_events, hl7_adt_dlq |
+| `GET /api/admissions/by-ward`, `/by-diagnosis` | stg_hl7_adt_events |
+| `GET /api/encounters/los-by-age-band` | fct_patient_encounters |
+| `GET /api/demographics` | dim_patients |
+| `GET /api/patients?search=`, `/api/patients/{id}` | dim_patients |
+| `GET /api/patients/{id}/timeline` | int_patient_clinical_timeline |
+| `GET /api/pipeline/dlq`, `/ingestion-stats`, `/tables` | hl7_adt_dlq, hl7_adt_events, `__TABLES__` |
+
+### Design decisions worth mentioning
+
+Read-only GET API — the warehouse stays the single source of truth; all user input goes through BigQuery query parameters; a 120s in-process TTL cache keeps repeated page loads off BigQuery (free-tier hygiene); Next.js rewrites mean the browser never talks cross-origin. **Cost: $0** — runs locally, queries scan KBs against a 1 TB/month free tier, and nothing runs when the app is closed.
+
+### Live demo combo move
+
+Run the Act 2 streaming demo (Beam + publisher) with the dashboard open, then reload `/` — the "HL7 Admits" KPI and ward chart grow before the audience's eyes, and `/pipeline` shows the fresh ingestion spike.
+
+---
+
+## 7. Phase-by-Phase Build Log — Every Command We Actually Ran
 
 The complete build sequence, with what each phase did, the exact commands, and the verified outcome. Assume this environment in every phase:
 

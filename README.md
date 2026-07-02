@@ -4,40 +4,50 @@ An end-to-end healthcare data engineering platform that ingests HL7 v2 ADT hospi
 
 ## Architecture
 
-```
-                        ┌─────────────────────────────────────────────┐
-                        │                GOOGLE CLOUD                  │
-                        │                                              │
- Synthea (50 synthetic  │  ┌──────────────┐      ┌──────────────────┐ │
- FHIR R4 bundles)  ─────┼─▶│ GCS bucket   │─────▶│ Cloud Healthcare │ │
-                        │  │ (staging)    │      │ API: FHIR store  │ │
-                        │  └──────────────┘      └────────┬─────────┘ │
-                        │                                 │ ANALYTICS │
-                        │                                 │ export    │
- HL7 v2 ADT^A01         │  ┌──────────────┐      ┌────────▼─────────┐ │
- simulator (EPIC)  ─────┼─▶│ Pub/Sub      │─────▶│    BigQuery      │ │
- 100 msgs + 5 bad       │  │ hl7-adt-*    │ Beam │  raw_healthcare  │ │
-                        │  └──────────────┘ (1-min│  ├ Patient       │ │
-                        │        │ DLQ     windows)│  ├ Encounter    │ │
-                        │        ▼                │  ├ Observation   │ │
-                        │  ┌──────────────┐      │  ├ hl7_adt_events│ │
-                        │  │ Dataflow /   │──────▶  └ hl7_adt_dlq   │ │
-                        │  │ DirectRunner │      └────────┬─────────┘ │
-                        │  └──────────────┘               │ dbt       │
-                        │                        ┌────────▼─────────┐ │
-                        │  ┌──────────────┐      │    BigQuery      │ │
-                        │  │ Cloud Sched. │      │    analytics     │ │
-                        │  │ (daily 2 AM) │      │  ├ staging views │ │
-                        │  └──────┬───────┘      │  ├ int_ timeline │ │
-                        │         ▼              │  ├ fct_encounters│ │
-                        │  ┌──────────────┐      │  └ dim_patients  │ │
-                        │  │ Cloud Run Job│─────▶└──────────────────┘ │
-                        │  │ orchestrator │                           │
-                        │  └──────────────┘                           │
-                        └─────────────────────────────────────────────┘
+Live data-flow diagram (renders natively on GitHub via Mermaid):
+
+```mermaid
+flowchart LR
+    subgraph SRC["Data Sources"]
+        SYN["Synthea<br/>50 synthetic FHIR R4 patients"]
+        SIM["HL7 v2 ADT simulator<br/>100 admits + 5 malformed"]
+    end
+
+    subgraph GCP["Google Cloud"]
+        GCS["GCS staging bucket"]
+        FHIR["Cloud Healthcare API<br/>FHIR R4 store"]
+        PS["Pub/Sub<br/>hl7-adt-messages"]
+        PSDLQ["Pub/Sub DLQ topic"]
+        BEAM["Apache Beam<br/>DirectRunner / Dataflow<br/>1-min windows · ParseHL7"]
+
+        subgraph BQ["BigQuery"]
+            RAW[("raw_healthcare<br/>24 FHIR tables<br/>hl7_adt_events · hl7_adt_dlq")]
+            ANA[("analytics<br/>staging → intermediate → marts")]
+        end
+
+        DBT["dbt<br/>7 models · 17 tests"]
+        SCHED["Cloud Scheduler<br/>daily 2 AM"]
+        RUN["Cloud Run Job<br/>orchestrator"]
+    end
+
+    subgraph APP["Web App (local)"]
+        API["FastAPI :8000<br/>12 read endpoints · TTL cache"]
+        UI["Next.js :3000<br/>dashboard · patients · pipeline"]
+    end
+
+    SYN -->|"bundles"| GCS -->|"import (BUNDLE_PRETTY)"| FHIR -->|"ANALYTICS export"| RAW
+    SIM -->|"publish"| PS -->|"stream"| BEAM -->|"parsed rows"| RAW
+    BEAM -.->|"parse failures"| RAW
+    PS -.->|"5 delivery attempts"| PSDLQ
+    RAW -->|"source()"| DBT -->|"ref() DAG"| ANA
+    SCHED --> RUN
+    RUN -.->|"runs pipeline + dbt"| BEAM
+    ANA -->|"SQL"| API
+    RAW -->|"DLQ / stats"| API
+    API -->|"/api/* proxy"| UI
 ```
 
-(PNG version: `docs/architecture.png`)
+(Static PNG: `docs/architecture.png` · dbt lineage: `docs/dbt_lineage.png`)
 
 ## Tech Stack
 
