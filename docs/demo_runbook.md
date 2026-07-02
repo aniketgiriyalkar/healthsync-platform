@@ -262,3 +262,163 @@ gcloud projects delete $PROJECT_ID
 ```
 
 **Cost after teardown:** $0. If you keep the BigQuery datasets: still $0 (well inside the 10 GB storage free tier), and you retain instant query demos without any rebuild.
+
+---
+
+## 6. Phase-by-Phase Build Log — Every Command We Actually Ran
+
+The complete build sequence, with what each phase did, the exact commands, and the verified outcome. Assume this environment in every phase:
+
+```bash
+cd ~/Desktop/HealthCare\ App/healthsync-platform
+source .venv/bin/activate          # from Phase 3 onward
+export PROJECT_ID=healthcare-501215
+export GOOGLE_APPLICATION_CREDENTIALS=~/.gcp/healthsync-sa.json
+```
+
+### Phase 0 — Prerequisite: link billing (this blocked everything)
+
+Nothing meterable can be created on a project without a billing account. We hit `403: billing account ... is disabled in state absent` before fixing this.
+
+```bash
+gcloud billing accounts list
+gcloud billing projects link healthcare-501215 --billing-account=<ACCOUNT_ID>
+gcloud billing projects describe healthcare-501215 --format="value(billingEnabled)"  # → True
+```
+
+### Phase 1 — GCP project provisioning
+
+One idempotent script enables 8 APIs, creates the `healthsync-pipeline` service account with least-privilege roles, downloads its key to `~/.gcp/` (outside the repo, gitignored), creates the staging bucket, and creates both BigQuery datasets. The billing check at the top fails fast — added after we learned that lesson.
+
+```bash
+export PROJECT_ID=healthcare-501215
+./setup/phase1_gcp_setup.sh
+```
+
+**Verified:** project ACTIVE; bucket `gs://healthsync-staging-healthcare-501215`; datasets `raw_healthcare` + `analytics`; SA `healthsync-pipeline@...` with key at `~/.gcp/healthsync-sa.json`.
+
+Roles granted: `dataflow.worker`, `bigquery.dataEditor`, `bigquery.jobUser`, `pubsub.subscriber`, `pubsub.publisher`, `storage.objectAdmin`, `healthcare.fhirResourceReader`, plus setup-only `healthcare.fhirStoreAdmin` and `healthcare.datasetAdmin` (removed after Phase 3).
+
+### Phase 2 — Synthetic data generation (Synthea)
+
+Synthea generates 50 deterministic (seed 42) synthetic Massachusetts patients as FHIR R4 transaction bundles — one file per patient plus hospital/practitioner information bundles. Synthetic because real patient data is PHI. Requires Java 17+ (we installed Temurin after the Java 11 class-version error).
+
+```bash
+brew install --cask temurin            # Java 17+ for the Synthea jar
+./data_generation/generate_synthea.sh  # downloads ~190MB jar, generates to output/fhir/
+
+gcloud storage cp data_generation/output/fhir/*.json \
+  gs://healthsync-staging-$PROJECT_ID/fhir-bundles/
+gcloud storage ls gs://healthsync-staging-$PROJECT_ID/fhir-bundles/ | wc -l
+```
+
+**Verified:** 59 bundle files in GCS (50 patients + extras + hospital/practitioner bundles).
+
+### Phase 3 — Cloud Healthcare API: FHIR store, import, export to BigQuery
+
+Two steps. First, `import_fhir.sh` grants the Healthcare **service agent** its required access (bug 4.3), creates the `ehr-dev` dataset and `patient-records` FHIR R4 store (`--enable-update-create`, `--disable-referential-integrity` for synthetic data), and imports the bundles with `--content-structure=BUNDLE_PRETTY` (bug 4.2). Second, `fhir_to_bq.py` counts resources via FHIR search, triggers the native ANALYTICS-schema export to BigQuery, and polls the long-running operation.
+
+```bash
+./ingestion/fhir/import_fhir.sh
+
+python -m venv .venv && source .venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements.txt        # ranged pins after the beam 2.57 build failure (bug 4.6)
+
+python ingestion/fhir/fhir_to_bq.py
+```
+
+**Verified:** 57 Patients and 23,000 Observations in the store; export created **24 tables** in `raw_healthcare` (Patient, Encounter, Observation, Condition, Claim, ExplanationOfBenefit, MedicationRequest, ...), nested/repeated fields preserved.
+
+**Post-verification cleanup** (free-tier hygiene — data lives in BigQuery now):
+
+```bash
+gcloud healthcare fhir-stores delete patient-records --dataset=ehr-dev --location=us-central1 --quiet
+gcloud projects remove-iam-policy-binding $PROJECT_ID \
+  --member="serviceAccount:healthsync-pipeline@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role=roles/healthcare.datasetAdmin --condition=None --quiet
+gcloud projects remove-iam-policy-binding $PROJECT_ID \
+  --member="serviceAccount:healthsync-pipeline@$PROJECT_ID.iam.gserviceaccount.com" \
+  --role=roles/healthcare.fhirStoreAdmin --condition=None --quiet
+```
+
+### Phase 4 — Pub/Sub infrastructure for the HL7 stream
+
+Creates the main topic, a DLQ topic with its own subscription (so dead-lettered messages are retained and inspectable), the main subscription with `max-delivery-attempts=5`, and grants the **Pub/Sub service agent** permission to forward to the DLQ — without that binding, dead-lettering silently doesn't work.
+
+```bash
+./setup/phase4_pubsub_setup.sh
+```
+
+**Verified:** topics `hl7-adt-messages` + `hl7-adt-dlq`; subscriptions `hl7-adt-sub` + `hl7-adt-dlq-sub`.
+
+### Phase 5 — Apache Beam streaming pipeline + HL7 publisher
+
+The core engineering. `ParseHL7` (a Beam `DoFn`) splits `\r`-separated segments, handles the MSH off-by-one (MSH.1 is the field separator itself), extracts 12 fields including admit datetime from PV1.44 with a fallback scan for abbreviated segments (bug 4.8), converts HL7 timestamps to ISO 8601, and routes any parse failure to a tagged `errors` output → DLQ table. Windowing: 1-minute `FixedWindows`, `AfterWatermark` trigger, 300s allowed lateness. Unit-tested locally before any cloud run (`pipeline/test_parse_hl7.py`, 3 tests).
+
+```bash
+# Terminal 1 — streaming pipeline (DirectRunner = local, free)
+python pipeline/hl7_beam_pipeline.py --project=$PROJECT_ID \
+  --runner=DirectRunner --streaming
+
+# Terminal 2 — publish 100 valid ADT^A01 + 5 malformed messages
+python ingestion/hl7/hl7_publisher.py
+
+# ~2-3 min after publisher finishes (windows must close), Ctrl-C terminal 1, then:
+bq query --use_legacy_sql=false 'SELECT COUNT(*) AS events FROM `raw_healthcare.hl7_adt_events`'
+bq query --use_legacy_sql=false 'SELECT COUNT(*) AS dlq FROM `raw_healthcare.hl7_adt_dlq`'
+```
+
+**Verified:** events = **100**, dlq = **5** — exactly the designed split. Table schemas from `bigquery/schemas/*.json`, created automatically by `WriteToBigQuery` with `CREATE_IF_NEEDED` / `WRITE_APPEND`.
+
+### Phase 6 — Raw layer verification
+
+Sanity queries across both feeds — table inventory, ADT summary, nested-FHIR preview, an HL7↔FHIR join (sparse by design: simulator MRNs vs Synthea UUIDs; real systems use an MPI), and DLQ review. Full set in `bigquery/verify_raw_layer.sql`.
+
+```bash
+bq query --use_legacy_sql=false < bigquery/verify_raw_layer.sql   # or run per-query in console
+```
+
+### Phase 7 — dbt 3-layer transformation
+
+Staging views (flatten FHIR arrays with `SAFE_OFFSET`, cast types, rename `patient_mrn`→`patient_id`, standardize gender), one intermediate view (`int_patient_clinical_timeline` — UNION of FHIR encounters and HL7 admits with an `event_source` column), and two mart tables (`fct_patient_encounters` with `age_at_encounter` and length-of-stay; `dim_patients` with `age_years` and encounter stats). Credentials come from env vars, so `profiles.yml` is safely committed.
+
+```bash
+cd transform/healthsync_dbt
+export DBT_PROFILES_DIR=$(pwd)
+dbt debug        # connection check
+dbt run          # 7 models
+dbt test         # 17 tests
+dbt docs generate && dbt docs serve   # lineage graph at localhost:8080
+```
+
+**Verified:** 7/7 models built (`fct_patient_encounters` = 3,000 rows, `dim_patients` = 57 rows); **17/17 tests PASS** (unique, not_null, accepted_values, custom `assert_no_future_birth_dates`); total runtime ~16s.
+
+### Phase 8 — Orchestration (Cloud Run Job + Cloud Scheduler)
+
+Replaces Cloud Composer (~$300+/month) with a sequential Python runner in a container, executed daily at 2 AM by Cloud Scheduler → Cloud Run Job (free tier). The streaming Beam step is bounded with `timeout 300` and exit code 124 treated as success, since `ReadFromPubSub` never terminates on its own. *Built and committed; deployment optional — not needed for the demo.*
+
+```bash
+./setup/phase8_deploy_orchestration.sh                        # build image, create job + schedule
+gcloud run jobs execute healthsync-pipeline --region=us-central1   # manual smoke test
+```
+
+### Phase 9–10 — Documentation, git, GitHub
+
+README (architecture, tech stack with AWS equivalents, data standards, setup, sample queries, cost), `docs/interview_qa.md` (12 first-person answers), this runbook, and a clean git history — one commit per phase, `.gitignore` blocking every key-file pattern, zero credentials ever tracked.
+
+```bash
+git log --oneline        # 13 commits, phase by phase
+gh repo create healthsync-platform --public --source=. --push
+```
+
+### Final state
+
+| Check | Result |
+|---|---|
+| `raw_healthcare` tables | 24 FHIR tables + `hl7_adt_events` (100) + `hl7_adt_dlq` (5) |
+| `analytics` marts | `fct_patient_encounters` (3.0k rows), `dim_patients` (57 rows) |
+| dbt tests | 17/17 PASS |
+| Local unit tests | 3/3 PASS (`pipeline/test_parse_hl7.py`) |
+| Credentials in git | none (verified via `git ls-files`) |
+| Total GCP spend | ≈ $0 (free tier; optional Dataflow demo ~$0.10–0.30 not run) |
