@@ -118,6 +118,10 @@ ORDER BY patient_id, event_timestamp LIMIT 20;
 
 *"Staging flattens the nested FHIR and standardizes the HL7 feed, the intermediate model unions batch and streaming into one clinical timeline per patient, and marts serve BI. Every layer is tested — uniqueness, nulls, accepted values, plus a custom no-future-birth-dates test."*
 
+### Act 4.5 — The web app (2 min, optional but high-impact)
+
+Start both servers before the demo (see `webapp/README.md`), then walk the three pages at localhost:3000: the ops dashboard (point at the KPI cards — "these are live BigQuery queries against the dbt marts"), a patient's clinical timeline (blue FHIR events vs green HL7 events — the batch/stream unification made visual), and the pipeline-health page showing the 5 dead-lettered messages with their raw payloads and parse errors. If you ran the live streaming in Act 2, reload the dashboard: the HL7 admit count grew. Mention: FastAPI with parameterized queries and a TTL cache, Next.js proxying `/api/*` — the warehouse stays the single source of truth.
+
 ### Act 5 — Orchestration + cost (1 min, talking only)
 
 *"Daily runs are a Cloud Run Job triggered by Cloud Scheduler. I deliberately did not use Cloud Composer — $300+/month of managed Airflow for one linear daily DAG is the wrong tool. This entire platform runs at effectively $0 on free tier."*

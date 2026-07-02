@@ -50,6 +50,7 @@ An end-to-end healthcare data engineering platform that ingests HL7 v2 ADT hospi
 | dbt | SQL transformation layer (3-layer) | — (no direct equivalent) |
 | Cloud Run + Scheduler | Pipeline orchestration | AWS Fargate + EventBridge |
 | Synthea | Synthetic FHIR data generation | — |
+| Next.js + FastAPI | Web dashboard over the marts (`webapp/`) | — |
 
 ## Data Flow
 
@@ -75,6 +76,7 @@ Synthea generates 50 synthetic patients as FHIR R4 transaction bundles, which ar
 8. **Start the Beam pipeline** (free local mode): `python pipeline/hl7_beam_pipeline.py --project=$PROJECT_ID --runner=DirectRunner --streaming` — then in a second terminal publish: `python ingestion/hl7/hl7_publisher.py`
 9. **dbt:** `cd transform/healthsync_dbt && export DBT_PROFILES_DIR=$(pwd) && dbt run && dbt test`
 10. **Orchestration (optional):** `./setup/phase8_deploy_orchestration.sh`
+11. **Web app (optional):** see `webapp/README.md` — FastAPI on :8000 + Next.js on :3000 for an interactive dashboard, patient explorer, and pipeline-health/DLQ viewer over the marts.
 
 ## Sample Queries
 

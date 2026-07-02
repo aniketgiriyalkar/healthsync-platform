@@ -24,6 +24,11 @@ logs/
 data_generation/output/
 data_generation/*.jar
 
+# ── Web app ──────────────────────────────────────────────────
+webapp/frontend/node_modules/
+webapp/frontend/.next/
+webapp/frontend/out/
+
 # ── OS / editor ──────────────────────────────────────────────
 .DS_Store
 .idea/
