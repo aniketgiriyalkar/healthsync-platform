@@ -33,3 +33,4 @@ webapp/frontend/out/
 .DS_Store
 .idea/
 .vscode/
+data_generation/*.log
