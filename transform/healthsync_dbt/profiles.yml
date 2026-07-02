@@ -1,0 +1,20 @@
+# HealthSync dbt profile — BigQuery via service account.
+# Safe to commit: credentials come from env vars, not this file.
+#
+#   export PROJECT_ID=<project>
+#   export GOOGLE_APPLICATION_CREDENTIALS=~/.gcp/healthsync-sa.json
+#   export DBT_PROFILES_DIR=$(pwd)   # run from transform/healthsync_dbt
+
+healthsync:
+  target: dev
+  outputs:
+    dev:
+      type: bigquery
+      method: service-account
+      keyfile: "{{ env_var('GOOGLE_APPLICATION_CREDENTIALS') }}"
+      project: "{{ env_var('PROJECT_ID') }}"
+      dataset: analytics
+      location: us-central1
+      threads: 4
+      priority: interactive
+      job_execution_timeout_seconds: 300

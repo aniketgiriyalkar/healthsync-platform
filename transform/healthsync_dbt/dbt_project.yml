@@ -1,0 +1,23 @@
+name: healthsync
+version: "1.0.0"
+config-version: 2
+
+profile: healthsync
+
+model-paths: ["models"]
+test-paths: ["tests"]
+
+target-path: target
+clean-targets: [target, dbt_packages]
+
+# All models land in the `analytics` dataset (set by profiles.yml).
+# No +schema overrides — dbt-bigquery would append them as a suffix
+# (analytics_<schema>), which we don't want.
+models:
+  healthsync:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table

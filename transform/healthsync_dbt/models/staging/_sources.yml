@@ -1,0 +1,21 @@
+version: 2
+
+sources:
+  - name: raw_healthcare
+    description: >
+      Raw landing zone. FHIR tables come from the Cloud Healthcare API
+      ANALYTICS export; hl7_adt_events/hl7_adt_dlq come from the
+      Dataflow (Apache Beam) streaming pipeline.
+    database: "{{ env_var('PROJECT_ID') }}"
+    schema: raw_healthcare
+    tables:
+      - name: Patient
+        description: FHIR R4 Patient resources (nested/repeated fields)
+      - name: Encounter
+        description: FHIR R4 Encounter resources
+      - name: Observation
+        description: FHIR R4 Observation resources (labs, vitals)
+      - name: hl7_adt_events
+        description: Parsed HL7 v2 ADT^A01 admit events
+      - name: hl7_adt_dlq
+        description: HL7 messages that failed parsing (dead-letter)

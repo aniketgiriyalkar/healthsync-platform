@@ -1,0 +1,36 @@
+version: 2
+
+models:
+  - name: stg_fhir_patients
+    description: One row per FHIR Patient, flattened.
+    columns:
+      - name: patient_id
+        tests: [unique, not_null]
+      - name: gender
+        tests:
+          - accepted_values:
+              values: [male, female, other, unknown]
+
+  - name: stg_fhir_encounters
+    description: One row per FHIR Encounter, excludes entered-in-error.
+    columns:
+      - name: encounter_id
+        tests: [unique, not_null]
+      - name: patient_id
+        tests: [not_null]
+
+  - name: stg_fhir_observations
+    description: One row per FHIR Observation (labs/vitals).
+    columns:
+      - name: observation_id
+        tests: [unique, not_null]
+      - name: patient_id
+        tests: [not_null]
+
+  - name: stg_hl7_adt_events
+    description: Parsed HL7 v2 ADT^A01 admit events.
+    columns:
+      - name: message_id
+        tests: [unique, not_null]
+      - name: patient_id
+        tests: [not_null]
