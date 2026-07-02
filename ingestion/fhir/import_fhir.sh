@@ -17,6 +17,22 @@ DATASET="ehr-dev"
 FHIR_STORE="patient-records"
 BUCKET="gs://healthsync-staging-${PROJECT_ID}"
 
+# 0. The Cloud Healthcare *service agent* (Google-managed SA) does the
+#    actual GCS reads and BigQuery writes for import/export operations.
+#    Grant it access up front or both operations fail with PERMISSION_DENIED.
+PROJECT_NUMBER=$(gcloud projects describe "$PROJECT_ID" --format="value(projectNumber)")
+HC_AGENT="service-${PROJECT_NUMBER}@gcp-sa-healthcare.iam.gserviceaccount.com"
+
+gcloud storage buckets add-iam-policy-binding "$BUCKET" \
+  --member="serviceAccount:${HC_AGENT}" \
+  --role=roles/storage.objectViewer --quiet
+
+for ROLE in roles/bigquery.dataEditor roles/bigquery.jobUser; do
+  gcloud projects add-iam-policy-binding "$PROJECT_ID" \
+    --member="serviceAccount:${HC_AGENT}" \
+    --role="$ROLE" --condition=None --quiet >/dev/null
+done
+
 # 1. Healthcare dataset (idempotent)
 gcloud healthcare datasets describe "$DATASET" --location="$LOCATION" >/dev/null 2>&1 || \
   gcloud healthcare datasets create "$DATASET" --location="$LOCATION"
@@ -37,11 +53,15 @@ gcloud healthcare fhir-stores describe "$FHIR_STORE" \
     --disable-referential-integrity
 
 # 3. Import Synthea bundles (long-running operation; gcloud waits)
+#    BUNDLE_PRETTY = each file is ONE pretty-printed (multi-line) bundle,
+#    which is Synthea's output format. Plain BUNDLE expects newline-
+#    delimited JSON (one bundle per line) and misreads every line as a
+#    resource — a ~5.6M-failure mistake we made once so you don't have to.
 gcloud healthcare fhir-stores import gcs "$FHIR_STORE" \
   --dataset="$DATASET" \
   --location="$LOCATION" \
   --gcs-uri="${BUCKET}/fhir-bundles/*.json" \
-  --content-structure=BUNDLE
+  --content-structure=BUNDLE_PRETTY
 
 echo "✅ FHIR import complete"
 

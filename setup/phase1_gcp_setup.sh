@@ -23,7 +23,18 @@ for CMD in gcloud gsutil bq; do
   fi
 done
 
-gcloud config set project "$PROJECT_ID"
+ACTIVE_ACCOUNT="$(gcloud config get-value account 2>/dev/null || true)"
+BILLING_ENABLED="$(gcloud billing projects describe "$PROJECT_ID" --format="value(billingEnabled)" 2>/dev/null || true)"
+if [[ "$BILLING_ENABLED" != "True" ]]; then
+  echo "ERROR: Billing is not enabled for project '$PROJECT_ID', or this account cannot verify it." >&2
+  echo "Active gcloud account: ${ACTIVE_ACCOUNT:-unknown}" >&2
+  echo "Link the project to an active Cloud Billing account, then rerun this script." >&2
+  echo "Check status with:" >&2
+  echo "  gcloud billing projects describe $PROJECT_ID" >&2
+  echo "Google Cloud Console:" >&2
+  echo "  https://console.cloud.google.com/billing/linkedaccount?project=$PROJECT_ID" >&2
+  exit 1
+fi
 
 # 1. Enable APIs (free — you pay only for usage)
 gcloud services enable \
@@ -34,10 +45,12 @@ gcloud services enable \
   storage.googleapis.com \
   run.googleapis.com \
   cloudscheduler.googleapis.com \
-  cloudbuild.googleapis.com
+  cloudbuild.googleapis.com \
+  --project="$PROJECT_ID"
 
 # 2. Service account
 gcloud iam service-accounts create "$SA_NAME" \
+  --project="$PROJECT_ID" \
   --display-name="HealthSync pipeline service account" || true
 
 # 3. Roles (least privilege)
@@ -48,7 +61,8 @@ for ROLE in \
   roles/pubsub.subscriber \
   roles/pubsub.publisher \
   roles/storage.objectAdmin \
-  roles/healthcare.fhirResourceViewer \
+  roles/healthcare.fhirResourceReader \
+  roles/healthcare.fhirStoreAdmin \
   roles/healthcare.datasetAdmin
 do
   gcloud projects add-iam-policy-binding "$PROJECT_ID" \
@@ -64,6 +78,7 @@ done
 mkdir -p ~/.gcp
 [ -f ~/.gcp/healthsync-sa.json ] || \
   gcloud iam service-accounts keys create ~/.gcp/healthsync-sa.json \
+    --project="$PROJECT_ID" \
     --iam-account="$SA_EMAIL"
 echo "export GOOGLE_APPLICATION_CREDENTIALS=~/.gcp/healthsync-sa.json"
 
@@ -78,6 +93,6 @@ bq --location="$REGION" mk --dataset "${PROJECT_ID}:analytics" || true
 echo "──────── VERIFICATION ────────"
 gcloud projects describe "$PROJECT_ID" --format="value(projectId,lifecycleState)"
 gsutil ls "$BUCKET"
-bq ls
+bq ls "${PROJECT_ID}:"
 gcloud iam service-accounts describe "$SA_EMAIL" --format="value(email)"
 echo "✅ Phase 1 complete"

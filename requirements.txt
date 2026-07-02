@@ -8,11 +8,13 @@
 # pipeline, one for dbt. A single env with these pins works as of
 # mid-2026.
 
-apache-beam[gcp]==2.57.0
-google-cloud-pubsub==2.21.5
-google-cloud-bigquery==3.25.0
-google-api-python-client==2.137.0
-google-auth==2.32.0
-hl7==0.4.5
-dbt-bigquery==1.8.2
-faker==26.0.0
+# Ranged pins: old exact pins (beam 2.57) break on modern setuptools,
+# which removed pkg_resources that beam's old setup.py imported.
+apache-beam[gcp]>=2.60,<3
+google-cloud-pubsub>=2.21
+google-cloud-bigquery>=3.25
+google-api-python-client>=2.130
+google-auth>=2.30
+hl7>=0.4.5
+dbt-bigquery>=1.8
+faker>=26

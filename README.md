@@ -65,7 +65,7 @@ Synthea generates 50 synthetic patients as FHIR R4 transaction bundles, which ar
 
 ## Setup
 
-1. **Prereqs:** a GCP project with billing, Google Cloud CLI authenticated, Python 3.10+, Java 11+ (for Synthea). On macOS, install the CLI with `brew install --cask google-cloud-sdk` or follow Google's installer, then run `gcloud init` and confirm `gcloud`, `gsutil`, and `bq` are on `PATH`.
+1. **Prereqs:** a GCP project linked to an active billing account, Google Cloud CLI authenticated, Python 3.10+, Java 11+ (for Synthea). On macOS, install the CLI with `brew install --cask google-cloud-sdk` or follow Google's installer, then run `gcloud init` and confirm `gcloud`, `gsutil`, and `bq` are on `PATH`. Before setup, confirm the right account and billing state with `gcloud config get-value account` and `gcloud billing projects describe $PROJECT_ID --format="value(billingEnabled)"`; the billing command should print `True`.
 2. **GCP resources:** `export PROJECT_ID=<your-project> && ./setup/phase1_gcp_setup.sh`
 3. **Python deps:** `pip install -r requirements.txt`
 4. **Generate data:** `./data_generation/generate_synthea.sh`, then upload: `gsutil -m cp data_generation/output/fhir/*.json gs://healthsync-staging-$PROJECT_ID/fhir-bundles/`
