@@ -47,7 +47,7 @@ flowchart LR
     API -->|"/api/* proxy"| UI
 ```
 
-(Static PNG: `docs/architecture.png` · dbt lineage: `docs/dbt_lineage.png`)
+(dbt lineage graph: [`docs/dbt_lineage.png`](docs/dbt_lineage.png) · BigQuery preview: [`docs/bq_preview.png`](docs/bq_preview.png))
 
 ## Tech Stack
 
@@ -120,10 +120,10 @@ ORDER BY event_timestamp;
 
 | What | Where |
 |---|---|
-| Architecture diagram | `docs/architecture.png` |
-| dbt lineage graph | `docs/dbt_lineage.png` |
-| Dataflow job graph | `docs/dataflow_job.png` |
-| BigQuery table preview | `docs/bq_preview.png` |
+| dbt lineage graph | [`docs/dbt_lineage.png`](docs/dbt_lineage.png) |
+| BigQuery table preview | [`docs/bq_preview.png`](docs/bq_preview.png) |
+
+*(A Dataflow job-graph screenshot will be added after the optional one-time DataflowRunner demo run.)*
 
 ## Cost
 

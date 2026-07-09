@@ -52,7 +52,7 @@ Keep two terminals ready, both with the venv activated and env vars exported.
 
 > "Hospitals produce two kinds of data: a real-time HL7 v2 event stream — every admission fires an ADT message — and FHIR R4 clinical records. HealthSync ingests both on GCP and lands them in one analytics layer. Let me show it live."
 
-Show `README.md` architecture diagram or `docs/architecture.png`.
+Show the Mermaid architecture diagram in `README.md` (renders on GitHub).
 
 ### Act 2 — Live streaming ingest (4 min, the centerpiece)
 

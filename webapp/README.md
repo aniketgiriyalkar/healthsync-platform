@@ -2,10 +2,17 @@
 
 Next.js dashboard + FastAPI API over the BigQuery analytics layer.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    B["Browser"] -->|":3000"| UI["Next.js<br/>dashboard · patients · pipeline"]
+    UI -->|"/api/* rewrite proxy"| API["FastAPI :8000<br/>12 read-only endpoints<br/>parameterized SQL · 120s TTL cache"]
+    API -->|"marts + staging"| ANA[("BigQuery<br/>analytics")]
+    API -->|"DLQ · ingestion stats"| RAW[("BigQuery<br/>raw_healthcare")]
 ```
-Browser → Next.js (:3000) → /api/* proxy → FastAPI (:8000) → BigQuery
-                                                (analytics + raw_healthcare)
-```
+
+The browser only ever talks to Next.js; the rewrite proxy forwards `/api/*` to FastAPI, so there's no cross-origin traffic in normal use. The API is read-only by design — the warehouse remains the single source of truth.
 
 ## Pages
 
@@ -29,6 +36,9 @@ export GOOGLE_APPLICATION_CREDENTIALS=~/.gcp/healthsync-sa.json
 uvicorn app.main:app --reload --port 8000
 # OpenAPI docs: http://localhost:8000/docs
 ```
+
+Or copy `webapp/backend/.env.example` to `webapp/backend/.env`, fill in your
+project and credential path, then start Uvicorn from `webapp/backend`.
 
 **Frontend:**
 

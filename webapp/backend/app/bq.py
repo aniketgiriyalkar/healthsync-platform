@@ -6,12 +6,45 @@ the UI snappy. TTL 120s is fine for demo data that changes rarely.
 """
 
 import os
+from pathlib import Path
 from typing import Any
 
 from cachetools import TTLCache, cached
 from google.cloud import bigquery
 
-PROJECT_ID = os.environ["PROJECT_ID"]
+
+def _load_local_env() -> None:
+    """Load simple KEY=VALUE pairs from local .env files for dev runs."""
+    backend_dir = Path(__file__).resolve().parents[1]
+    project_root = Path(__file__).resolve().parents[3]
+    for env_path in (project_root / ".env", backend_dir / ".env"):
+        if not env_path.exists():
+            continue
+        for raw_line in env_path.read_text().splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            if line.startswith("export "):
+                line = line.removeprefix("export ").strip()
+            key, value = line.split("=", 1)
+            value = os.path.expanduser(value.strip().strip("'\""))
+            os.environ.setdefault(key.strip(), value)
+
+
+def _required_env(name: str) -> str:
+    _load_local_env()
+    value = os.environ.get(name)
+    if value:
+        return value
+    raise RuntimeError(
+        f"Missing required environment variable {name}. "
+        "Set it before starting the backend, for example: "
+        "export PROJECT_ID=healthcare-501215, or create webapp/backend/.env "
+        "from webapp/backend/.env.example."
+    )
+
+
+PROJECT_ID = _required_env("PROJECT_ID")
 
 _client: bigquery.Client | None = None
 _cache: TTLCache = TTLCache(maxsize=64, ttl=120)

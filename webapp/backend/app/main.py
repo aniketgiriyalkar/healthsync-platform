@@ -7,6 +7,8 @@ Run locally:
     pip install -r requirements.txt
     uvicorn app.main:app --reload --port 8000
 
+    Or create webapp/backend/.env from .env.example before starting Uvicorn.
+
 Docs: http://localhost:8000/docs (auto-generated OpenAPI)
 All queries are parameterized (no SQL injection) and cached 120s.
 """
